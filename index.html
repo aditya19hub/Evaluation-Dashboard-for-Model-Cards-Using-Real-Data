@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Model Card Evaluation Dashboard — Imbalanced Classification</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+</head>
+<body>
+  <header class="hero-header">
+    <div class="container hero-inner">
+      <div>
+        <div class="eyebrow">Model Validation &amp; Governance Workbench</div>
+        <h1>Model Card Evaluation Dashboard</h1>
+        <p class="subtitle">
+          Comparing imbalanced-class scikit-learn classifiers on real-world clinical screening data
+          (<strong id="dataset-name">Mammography — OpenML ID 310</strong>)
+        </p>
+      </div>
+      <div class="hero-badges" id="hero-badges">
+        <span class="badge">Loading dataset...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Dataset & Imbalance Context -->
+    <section class="card dataset-card" aria-labelledby="dataset-heading">
+      <div class="section-header">
+        <div>
+          <h2 id="dataset-heading">1. Dataset Selection &amp; Class Imbalance Profile</h2>
+          <p class="section-desc" id="dataset-rationale"></p>
+        </div>
+        <div class="baseline-alert" id="baseline-alert">
+          <span class="alert-label">Accuracy Paradox Warning</span>
+          <span class="alert-value" id="majority-baseline-text">—</span>
+        </div>
+      </div>
+
+      <div class="dataset-grid">
+        <div class="imbalance-visual">
+          <div class="bar-labels">
+            <span><strong>Negative Class (Benign):</strong> <span id="neg-count-label">—</span></span>
+            <span><strong>Positive Class (Microcalcification):</strong> <span id="pos-count-label">—</span></span>
+          </div>
+          <div class="imbalance-bar" role="img" aria-label="Class distribution bar">
+            <div class="imbalance-neg" id="imbalance-neg-bar" style="width: 97.68%">97.68%</div>
+            <div class="imbalance-pos" id="imbalance-pos-bar" style="width: 2.32%"></div>
+          </div>
+          <div class="split-meta" id="split-meta"></div>
+        </div>
+        <div class="stat-pills" id="dataset-stat-pills"></div>
+      </div>
+    </section>
+
+    <!-- Interactive Control Bar -->
+    <section class="controls-bar card" aria-label="Evaluation controls">
+      <div class="control-group">
+        <label for="model-select">Focused Model (Heatmap &amp; Presets)</label>
+        <select id="model-select"></select>
+      </div>
+
+      <div class="control-group threshold-group">
+        <div class="threshold-header">
+          <label for="threshold-slider">Decision Threshold</label>
+          <span class="threshold-pill" id="threshold-display">0.50</span>
+        </div>
+        <input
+          type="range"
+          id="threshold-slider"
+          min="0.05"
+          max="0.95"
+          step="0.01"
+          value="0.50"
+        />
+        <div class="threshold-scale">
+          <span>0.05 (High Sensitivity)</span>
+          <span>0.50 (Default)</span>
+          <span>0.95 (High Precision)</span>
+        </div>
+      </div>
+
+      <div class="control-group presets-group">
+        <span class="preset-label">Operating Presets</span>
+        <div class="preset-buttons">
+          <button type="button" class="btn btn-secondary active" id="btn-preset-default">Default (0.50)</button>
+          <button type="button" class="btn btn-secondary" id="btn-preset-f1">Optimal F1</button>
+          <button type="button" class="btn btn-secondary" id="btn-preset-recall">High-Recall (&ge;85%)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Metrics Comparison Table -->
+    <section class="card" aria-labelledby="metrics-table-heading">
+      <div class="section-header">
+        <div>
+          <h2 id="metrics-table-heading">2. Metrics Comparison Table</h2>
+          <p class="section-desc">
+            Threshold-dependent metrics (Precision, Recall, F1-Score, Specificity, Accuracy) update live as you adjust the decision threshold;
+            ROC-AUC and PR-AUC measure threshold-independent ranking quality on the 2,796-sample holdout test set.
+          </p>
+        </div>
+        <div class="legend-inline" id="model-legend-pills"></div>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="metrics-table" id="metrics-table">
+          <thead>
+            <tr>
+              <th>Classifier</th>
+              <th>Imbalance Strategy</th>
+              <th>Threshold</th>
+              <th>Precision</th>
+              <th>Recall (Sensitivity)</th>
+              <th>F1-Score</th>
+              <th>Specificity</th>
+              <th>Accuracy</th>
+              <th>ROC-AUC <span class="th-sub">(5-Fold CV)</span></th>
+              <th>PR-AUC</th>
+            </tr>
+          </thead>
+          <tbody id="metrics-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Visual Analytics Grid: Confusion Matrix + ROC Curve + PR Curve -->
+    <section class="visuals-grid">
+      <!-- Confusion Matrix Heatmap -->
+      <article class="card cm-card" aria-labelledby="cm-heading">
+        <div class="section-header compact">
+          <div>
+            <h2 id="cm-heading">3. Confusion Matrix Heatmap</h2>
+            <p class="section-desc" id="cm-subtitle">Showing test predictions at threshold 0.50</p>
+          </div>
+          <label class="toggle-wrap">
+            <input type="checkbox" id="toggle-all-cm" />
+            <span>Compare all 3</span>
+          </label>
+        </div>
+
+        <div id="cm-single-view"></div>
+        <div id="cm-compare-view" class="cm-compare-grid hidden"></div>
+      </article>
+
+      <!-- ROC Curves -->
+      <article class="card chart-card" aria-labelledby="roc-heading">
+        <div class="section-header compact">
+          <div>
+            <h2 id="roc-heading">4. ROC Curves</h2>
+            <p class="section-desc">
+              True Positive Rate vs. False Positive Rate across all thresholds. Dots mark the active threshold.
+            </p>
+          </div>
+        </div>
+        <div class="chart-container" id="roc-chart-container"></div>
+        <div class="chart-legend" id="roc-legend"></div>
+      </article>
+
+      <!-- Precision-Recall Curves -->
+      <article class="card chart-card" aria-labelledby="pr-heading">
+        <div class="section-header compact">
+          <div>
+            <h2 id="pr-heading">5. Precision–Recall Curves</h2>
+            <p class="section-desc">
+              Crucial for 42:1 imbalanced data where ROC-AUC can look optimistic despite high false positives.
+            </p>
+          </div>
+        </div>
+        <div class="chart-container" id="pr-chart-container"></div>
+        <div class="chart-legend" id="pr-legend"></div>
+      </article>
+    </section>
+
+    <!-- Clinical / Business Cost Trade-Off Simulator -->
+    <section class="card cost-card" aria-labelledby="cost-heading">
+      <div class="section-header">
+        <div>
+          <h2 id="cost-heading">6. Stakeholder Decision &amp; Clinical Cost Simulator</h2>
+          <p class="section-desc">
+            Translate confusion matrix errors into real-world impact per 1,000 screened patients at threshold
+            <strong id="cost-threshold-label">0.50</strong>.
+          </p>
+        </div>
+        <div class="winner-banner" id="cost-winner-banner">Lowest Cost: —</div>
+      </div>
+
+      <div class="cost-layout">
+        <div class="cost-inputs">
+          <div class="cost-slider-box">
+            <div class="threshold-header">
+              <label for="fn-cost-slider">Cost of Missed Positive (False Negative)</label>
+              <span class="cost-val" id="fn-cost-display">$10,000</span>
+            </div>
+            <input type="range" id="fn-cost-slider" min="1000" max="50000" step="500" value="10000" />
+            <small>Delayed diagnosis, advanced treatment risk, clinical liability.</small>
+          </div>
+
+          <div class="cost-slider-box">
+            <div class="threshold-header">
+              <label for="fp-cost-slider">Cost of False Alarm (False Positive)</label>
+              <span class="cost-val" id="fp-cost-display">$500</span>
+            </div>
+            <input type="range" id="fp-cost-slider" min="50" max="3000" step="50" value="500" />
+            <small>Follow-up diagnostic imaging, biopsy, patient anxiety.</small>
+          </div>
+        </div>
+
+        <div class="cost-bars" id="cost-bars-container"></div>
+      </div>
+    </section>
+
+    <!-- Individual Model Cards -->
+    <section class="card" aria-labelledby="model-cards-heading">
+      <div class="section-header">
+        <div>
+          <h2 id="model-cards-heading">7. Model Cards &amp; Feature Importance</h2>
+          <p class="section-desc">
+            Structured documentation of training configuration, imbalance mitigation, holdout permutation importance (ROC-AUC drop), intended use, and limitations.
+          </p>
+        </div>
+      </div>
+      <div class="model-cards-grid" id="model-cards-grid"></div>
+    </section>
+
+    <!-- Written Stakeholder Analysis -->
+    <section class="card analysis-card" aria-labelledby="analysis-heading">
+      <h2 id="analysis-heading">8. Comparative Analysis &amp; Model Selection Recommendation</h2>
+      <div class="analysis-grid">
+        <div class="analysis-block">
+          <h3>Why Default-Threshold Metrics Tell Only Half the Story</h3>
+          <p>
+            At the standard <strong>0.50</strong> threshold, <strong>HistGradientBoosting (Balanced)</strong> delivers the highest
+            out-of-the-box F1-score (<strong>0.7424</strong>, Precision 0.7313, Recall 0.7538), balancing 18 false positives against
+            16 missed cases. By contrast, <strong>Logistic Regression (Balanced)</strong> achieves high recall (<strong>0.8615</strong>,
+            catching 56 of 65 positives) at the expense of severe over-flagging (<strong>258 false positives</strong>, Precision 0.1783),
+            while <strong>Random Forest (Balanced Subsample)</strong> is overly conservative at 0.50 (Recall 0.5846, Precision 0.8085).
+          </p>
+        </div>
+
+        <div class="analysis-block">
+          <h3>Why Random Forest Dominates Under Threshold Calibration</h3>
+          <p>
+            Looking beyond the 0.50 cutoff to threshold-independent ranking metrics reveals why <strong>Random Forest</strong> is the
+            preferred production candidate: it leads all models in both <strong>ROC-AUC (0.9683</strong>; 5-fold CV 0.9189) and
+            <strong>PR-AUC (0.7487</strong>; 5-fold CV 0.7025). When calibrated to threshold <strong>0.19</strong> for high-sensitivity
+            clinical screening (<strong>86.15% recall</strong>, matching Logistic Regression), Random Forest produces only
+            <strong>45 false positives</strong> (Precision 0.5545) compared to Logistic Regression's <strong>258</strong> (82.6% fewer
+            unnecessary follow-ups) and HistGradientBoosting's <strong>886</strong> at the same recall level.
+          </p>
+        </div>
+
+        <div class="analysis-block full-width">
+          <h3>Deployment Recommendation</h3>
+          <ul>
+            <li><strong>Primary Screening (High Recall Priority):</strong> Deploy <strong>Random Forest (Balanced Subsample)</strong> tuned to threshold <strong>0.19–0.32</strong>. At 0.32 (Optimal F1 = 0.7407), it matches HistGradientBoosting's F1 while preserving superior probability ranking (PR-AUC 0.7487) and lowest Brier score (0.0112).</li>
+            <li><strong>Zero-Tuning Out-of-the-Box Deployment:</strong> If downstream systems enforce a fixed 0.50 cutoff without threshold calibration, <strong>HistGradientBoosting (Balanced)</strong> provides the strongest immediate Precision/Recall balance (F1 = 0.7424).</li>
+            <li><strong>Interpretable Audit Baseline:</strong> Retain <strong>Logistic Regression (Balanced)</strong> as a transparent linear benchmark to verify that complex tree ensembles genuinely outperform linear combinations of radiographic features.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <span>Model Card Evaluation Dashboard &middot; Real Data: OpenML Mammography (11,183 instances, 2.32% minority class)</span>
+    </div>
+  </footer>
+
+  <div id="chart-tooltip" class="chart-tooltip hidden" role="status"></div>
+
+  <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+</body>
+</html>
